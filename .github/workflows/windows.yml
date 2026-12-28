@@ -1,0 +1,57 @@
+name: Windows Test Lab
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  windows-info:
+    name: Windows system info
+    runs-on: windows-2022
+    timeout-minutes: 10
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Display system information
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          Write-Host "===== WINDOWS VERSION ====="
+          Get-ComputerInfo | Format-List WindowsProductName, WindowsVersion, OsBuildNumber, OsArchitecture
+
+          Write-Host "===== PHYSICAL MEMORY ====="
+          $cs = Get-CimInstance Win32_ComputerSystem
+          $ramGB = [math]::Round($cs.TotalPhysicalMemory / 1GB, 2)
+          Write-Host "Total physical memory: $ramGB GB ($($cs.TotalPhysicalMemory) bytes)"
+
+          Write-Host "===== CPU ====="
+          Get-CimInstance Win32_Processor |
+            Format-List Name, NumberOfCores, NumberOfLogicalProcessors, MaxClockSpeed
+          Write-Host "Logical processors (environment): $env:NUMBER_OF_PROCESSORS"
+
+          Write-Host "===== DISK ====="
+          Get-CimInstance Win32_LogicalDisk -Filter "DriveType=3" |
+            ForEach-Object {
+              [pscustomobject]@{
+                Drive   = $_.DeviceID
+                SizeGB  = [math]::Round($_.Size / 1GB, 2)
+                FreeGB  = [math]::Round($_.FreeSpace / 1GB, 2)
+              }
+            } | Format-Table -AutoSize
+
+          Write-Host "===== POWERSHELL ====="
+          $PSVersionTable | Format-List PSVersion, PSEdition, OS
+
+          Write-Host "===== NETWORK CONNECTIVITY ====="
+          try {
+            $response = Invoke-WebRequest -Uri "https://github.com" -Method Head -TimeoutSec 15 -UseBasicParsing
+            Write-Host "github.com reachable: HTTP $($response.StatusCode)"
+          } catch {
+            Write-Host "github.com check failed: $($_.Exception.Message)"
+          }
+
+          Write-Host "===== DONE ====="
+          Write-Host "Job will now terminate automatically. No remote-access service was installed."
